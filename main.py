@@ -17,7 +17,7 @@ Thread(target=run_web, daemon=True).start()
 # =====================================
 # 👇 YAHAN APNA DETAIL DALO BHAI 👇
 # =====================================
-BOT_TOKEN = "9034120833:AAEwB88rs2O84_rR3mazZ5fItfSPZk_1eWw"
+BOT_TOKEN = "BOT TOKEN"
 BOT_USERNAME = "@Pinterest_Savex_Bot"
 OWNER_ID = 8562470788
 OWNER_USERNAME = "@zexon_x"
