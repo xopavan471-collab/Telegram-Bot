@@ -34,11 +34,14 @@ bot = telebot.TeleBot(BOT_TOKEN)
 HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36"}
 FOOTER = f"\n<blockquote>𝚃ʜᴇ 𝙿ᴏᴡᴇʀᴇᴅ : {BOT_USERNAME}</blockquote>"
 
+# ---------- COLOR BUTTON (purani library me bhi chalega) ----------
 def cbtn(text, style="primary", **kwargs):
     try:
         return types.InlineKeyboardButton(text, style=style, **kwargs)
     except TypeError:
-        return types.InlineKeyboardButton(text, **kwargs)
+        b = types.InlineKeyboardButton(text, **kwargs)
+        b.style = style
+        return b
 
 # ---------- USER INFO ----------
 USERS_FILE = "users.json"
@@ -87,54 +90,78 @@ def clean_image_url(url):
 def saaf(url):
     return url.replace("\\u002F", "/").replace("\\/", "/").replace("&amp;", "&").strip('",')
 
-# ---------- API SE ----------
+def urls_se_media(text):
+    text = saaf(text)
+    urls = [saaf(u) for u in re.findall(r"https?://[^\s\"'<>]+", text)]
+    video_url = next((u for u in urls if ".mp4" in u), None) or next((u for u in urls if ".m3u8" in u), None)
+    image_url = next((u for u in urls if any(x in u for x in [".jpg", ".jpeg", ".png", ".webp"])), None)
+    return clean_image_url(image_url), video_url
+
+# ---------- API SE (GET, phir POST) ----------
 def get_media_from_api(pinterest_url):
     if not API_KEY:
         return None, None
-    try:
-        r = requests.get(API_URL, params={"url": pinterest_url},
-            headers={**HEADERS, "Authorization": f"Bearer {API_KEY}", "x-api-key": API_KEY},
-            timeout=30)
-        print("API status:", r.status_code)
-        if r.status_code != 200:
-            print("API fail:", r.text[:300])
-            return None, None
-        text = saaf(r.text)
-        urls = [saaf(u) for u in re.findall(r"https?://[^\s\"'<>]+", text)]
-        video_url = next((u for u in urls if ".mp4" in u), None) or next((u for u in urls if ".m3u8" in u), None)
-        image_url = next((u for u in urls if any(x in u for x in [".jpg", ".jpeg", ".png", ".webp"])), None)
-        print("API se mila:", image_url, video_url)
-        return clean_image_url(image_url), video_url
-    except Exception as e:
-        print("API fail", e)
-        return None, None
+    headers = {**HEADERS, "Authorization": f"Bearer {API_KEY}",
+               "x-api-key": API_KEY, "X-API-Key": API_KEY}
+    tries = [
+        ("GET", {"params": {"url": pinterest_url}}),
+        ("POST", {"json": {"url": pinterest_url}}),
+        ("POST", {"data": {"url": pinterest_url}}),
+    ]
+    for method, kwargs in tries:
+        try:
+            r = requests.request(method, API_URL, headers=headers, timeout=30, **kwargs)
+            print(f"API {method} status:", r.status_code, r.text[:300])
+            if r.status_code == 200:
+                image_url, video_url = urls_se_media(r.text)
+                print("API se mila:", image_url, video_url)
+                if image_url or video_url:
+                    return image_url, video_url
+        except Exception as e:
+            print(f"API {method} fail", e)
+    return None, None
 
 # ---------- CODE SE ----------
 def get_media_from_code(pinterest_url):
+    image_url = None
+    video_url = None
+    final_url = pinterest_url
     try:
         r = requests.get(pinterest_url, headers=HEADERS, allow_redirects=True, timeout=25)
+        final_url = r.url
+        print("Pinterest page status:", r.status_code, final_url)
         page = saaf(r.text)
         soup = BeautifulSoup(page, "html.parser")
+        mp4s = re.findall(r"https://[^\s\"'<>]+\.mp4[^\s\"'<>]*", page)
+        m3u8s = re.findall(r"https://[^\s\"'<>]+\.m3u8[^\s\"'<>]*", page)
+        if mp4s:
+            video_url = next((u for u in mp4s if "720" in u), mp4s[0])
+        elif m3u8s:
+            video_url = m3u8s[0]
+        og_i = soup.find("meta", property="og:image")
+        if og_i:
+            image_url = og_i.get("content")
+        if not image_url:
+            imgs = re.findall(r"https://i\.pinimg\.com/[^\s\"'<>]+\.(?:jpg|png|webp)", page)
+            if imgs:
+                image_url = imgs[0]
     except Exception as e:
         print("Page fail", e)
-        return None, None
 
-    mp4s = re.findall(r"https://[^\s\"'<>]+\.mp4[^\s\"'<>]*", page)
-    m3u8s = re.findall(r"https://[^\s\"'<>]+\.m3u8[^\s\"'<>]*", page)
-    video_url = None
-    if mp4s:
-        video_url = next((u for u in mp4s if "720" in u), mp4s[0])
-    elif m3u8s:
-        video_url = m3u8s[0]
-
-    image_url = None
-    og_i = soup.find("meta", property="og:image")
-    if og_i:
-        image_url = og_i.get("content")
-    if not image_url:
-        imgs = re.findall(r"https://i\.pinimg\.com/[^\s\"'<>]+\.(?:jpg|png|webp)", page)
-        if imgs:
-            image_url = imgs[0]
+    # Page se video na mile to yt-dlp se pata karo video hai ya nahi
+    if not video_url:
+        try:
+            import yt_dlp
+            with yt_dlp.YoutubeDL({"quiet": True, "no_warnings": True, "skip_download": True, "http_headers": HEADERS}) as ydl:
+                info = ydl.extract_info(final_url, download=False)
+                if "entries" in info and info["entries"]:
+                    info = info["entries"][0]
+                formats = [f for f in info.get("formats", []) if f.get("vcodec") != "none" and f.get("url")]
+                if formats:
+                    video_url = max(formats, key=lambda f: f.get("height", 0) or 0)["url"]
+                image_url = image_url or info.get("thumbnail")
+        except Exception as e:
+            print("yt-dlp check fail:", e)
 
     print("Code se mila:", image_url, video_url)
     return clean_image_url(image_url), video_url
@@ -278,6 +305,16 @@ def handle(message):
         except Exception as e:
             print("Photo fail:", e)
             bot.edit_message_text("ᴘʟᴇᴀꜱᴇ ᴅᴏᴡɴʟᴏᴀᴅ ᴜɴꜱᴜᴄᴄᴇꜱꜱ ᴛʀʏ ᴀɢᴀɪɴ.", message.chat.id, wait.message_id)
+        return
+
+    # Kuch nahi mila to yt-dlp se seedha video kheench lo
+    path = download_video(None, url)
+    if path:
+        with open(path, "rb") as f:
+            bot.send_video(message.chat.id, f, caption=FOOTER, parse_mode="HTML", supports_streaming=True)
+        try: os.remove(path)
+        except: pass
+        bot.delete_message(message.chat.id, wait.message_id)
         return
 
     bot.edit_message_text("ꜱᴏʀʀʏ ɴᴏᴛ ᴀɴʏ ꜰᴏᴜɴᴅ 😔", message.chat.id, wait.message_id)
