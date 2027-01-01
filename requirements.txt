@@ -1,6 +1,5 @@
-pyTelegramBotAPI==4.14.0
-requests==2.31.0
-yt-dlp==2023.12.30
-beautifulsoup4==4.12.2
-lxml==4.9.3
-Flask==2.3.3
+Flask
+pyTelegramBotAPI>=4.26.0
+requests
+beautifulsoup4
+yt-dlp>=2025.1.1
