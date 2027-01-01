@@ -15,13 +15,13 @@ def run_web():
 Thread(target=run_web, daemon=True).start()
 
 # =====================================
-BOT_TOKEN = ""
+BOT_TOKEN = "9034120833:AAEwB88rs2O84_rR3mazZ5fItfSPZk_1eWw"
 BOT_USERNAME = "@Pinterest_Savex_Bot"
 OWNER_ID = 8562470788
 OWNER_USERNAME = "@zexon_x"
 CHANNEL_USERNAME = "@zexon_Bot_updates"
 CHANNEL_LINK = "https://t.me/zexon_Bot_updates"
-API_KEY = "LAUDA"
+API_KEY = "zpi_3erswcs6c0qao0vx7phrp6b6xw"
 API_URL = "https://api.zapi.ink/v1/downloader:pinterest/download"
 # =====================================
 
